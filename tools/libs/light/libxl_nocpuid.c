@@ -14,6 +14,8 @@
 
 #include "libxl_internal.h"
 
+#include <yajl/yajl_gen.h>
+
 int libxl__cpuid_policy_is_empty(libxl_cpuid_policy_list *pl)
 {
     return 1;

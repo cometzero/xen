@@ -372,8 +372,8 @@ static int ioreq_server_add_vcpu(struct ioreq_server *s,
 
     spin_lock(&s->lock);
 
-    rc = alloc_unbound_xen_event_channel(v->domain, v->vcpu_id,
-                                         s->emulator->domain_id, NULL);
+    rc = alloc_ioreq_event_channel(v->domain, v->vcpu_id,
+                                   s->emulator->domain_id);
     if ( rc < 0 )
         goto fail2;
 
@@ -381,8 +381,7 @@ static int ioreq_server_add_vcpu(struct ioreq_server *s,
 
     if ( v->vcpu_id == 0 && HANDLE_BUFIOREQ(s) )
     {
-        rc = alloc_unbound_xen_event_channel(v->domain, 0,
-                                             s->emulator->domain_id, NULL);
+        rc = alloc_ioreq_event_channel(v->domain, 0, s->emulator->domain_id);
         if ( rc < 0 )
             goto fail3;
 

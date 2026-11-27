@@ -105,6 +105,7 @@ struct evtchn
     unsigned char old_state; /* State when taking lock in write mode. */
 #endif
     unsigned char xen_consumer:XEN_CONSUMER_BITS; /* Consumer in Xen if != 0 */
+    unsigned char ioreq:1; /* Xen allocated this port for an IOREQ server. */
     evtchn_port_t port;
     union {
         struct {

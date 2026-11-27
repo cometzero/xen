@@ -8,6 +8,7 @@
 #include <xen/hypercall.h>
 #include <xen/ioreq.h>
 #include <xen/nospec.h>
+#include <xsm/silo-ioreq.h>
 
 #include <asm/vgic.h>
 
@@ -15,7 +16,7 @@ int dm_op(const struct dmop_args *op_args)
 {
     struct domain *d;
     struct xen_dm_op op;
-    bool const_op = true;
+    bool const_op = true, scoped;
     long rc;
     size_t offset;
 
@@ -35,7 +36,8 @@ int dm_op(const struct dmop_args *op_args)
         return rc;
 
     rc = xsm_dm_op(XSM_DM_PRIV, d);
-    if ( rc )
+    scoped = rc != 0;
+    if ( scoped && !silo_ioreq_pair(current->domain, d) )
         goto out;
 
     offset = offsetof(struct xen_dm_op, u);
@@ -65,6 +67,12 @@ int dm_op(const struct dmop_args *op_args)
     rc = -EINVAL;
     if ( op.pad )
         goto out;
+
+    if ( scoped && !silo_ioreq_dm_op(current->domain, d, &op) )
+    {
+        rc = -EPERM;
+        goto out;
+    }
 
     switch ( op.op )
     {

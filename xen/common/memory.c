@@ -34,6 +34,7 @@
 #include <asm/page.h>
 #include <public/memory.h>
 #include <xsm/xsm.h>
+#include <xsm/silo-ioreq.h>
 
 #ifdef CONFIG_X86
 #include <asm/guest.h>
@@ -1283,7 +1284,8 @@ static int acquire_resource(
         return rc;
 
     rc = xsm_domain_resource_map(XSM_DM_PRIV, d);
-    if ( rc )
+    if ( rc && (xmar.type != XENMEM_resource_ioreq_server ||
+                !silo_ioreq_pair(currd, d)) )
         goto out;
 
     max_frames = resource_max_frames(d, xmar.type, xmar.id);

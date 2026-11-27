@@ -33,6 +33,7 @@
 #include <public/xen.h>
 #include <public/event_channel.h>
 #include <xsm/xsm.h>
+#include <xsm/silo-ioreq.h>
 
 #ifdef CONFIG_PV_SHIM
 #include <asm/guest.h>
@@ -296,6 +297,7 @@ void evtchn_free(struct domain *d, struct evtchn *chn)
     chn->state          = ECS_FREE;
     chn->notify_vcpu_id = 0;
     chn->xen_consumer   = 0;
+    chn->ioreq          = false;
 
     xsm_evtchn_close_post(chn);
 }
@@ -1510,9 +1512,9 @@ long do_event_channel_op(int cmd, XEN_GUEST_HANDLE_PARAM(void) arg)
 }
 
 
-int alloc_unbound_xen_event_channel(
+static int alloc_xen_event_channel(
     struct domain *ld, unsigned int lvcpu, domid_t remote_domid,
-    xen_event_channel_notification_t notification_fn)
+    xen_event_channel_notification_t notification_fn, bool ioreq)
 {
     struct evtchn *chn;
     int            port, rc;
@@ -1525,6 +1527,9 @@ int alloc_unbound_xen_event_channel(
     chn = evtchn_from_port(ld, port);
 
     rc = xsm_evtchn_unbound(XSM_TARGET, ld, chn, remote_domid);
+    if ( rc && ioreq && remote_domid == current->domain->domain_id &&
+         silo_ioreq_pair(current->domain, ld) )
+        rc = 0;
     if ( rc )
         goto out;
 
@@ -1532,6 +1537,7 @@ int alloc_unbound_xen_event_channel(
 
     chn->state = ECS_UNBOUND;
     chn->xen_consumer = get_xen_consumer(notification_fn);
+    chn->ioreq = ioreq;
     chn->notify_vcpu_id = lvcpu;
     chn->u.unbound.remote_domid = remote_domid;
 
@@ -1548,6 +1554,20 @@ int alloc_unbound_xen_event_channel(
     write_unlock(&ld->event_lock);
 
     return rc < 0 ? rc : port;
+}
+
+int alloc_unbound_xen_event_channel(
+    struct domain *ld, unsigned int lvcpu, domid_t remote_domid,
+    xen_event_channel_notification_t notification_fn)
+{
+    return alloc_xen_event_channel(ld, lvcpu, remote_domid, notification_fn,
+                                   false);
+}
+
+int alloc_ioreq_event_channel(struct domain *ld, unsigned int lvcpu,
+                              domid_t backend_domid)
+{
+    return alloc_xen_event_channel(ld, lvcpu, backend_domid, NULL, true);
 }
 
 void free_xen_event_channel(struct domain *d, int port)

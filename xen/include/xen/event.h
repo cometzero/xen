@@ -92,6 +92,8 @@ typedef void (*xen_event_channel_notification_t)(
 int alloc_unbound_xen_event_channel(
     struct domain *ld, unsigned int lvcpu, domid_t remote_domid,
     xen_event_channel_notification_t notification_fn);
+int alloc_ioreq_event_channel(struct domain *ld, unsigned int lvcpu,
+                              domid_t backend_domid);
 void free_xen_event_channel(struct domain *d, int port);
 
 /* Query whether a vIRQ is in use by the guest. */

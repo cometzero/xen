@@ -38,7 +38,7 @@ scm_version()
 	fi
 
 	# Check for git and a git repo.
-	if test -d .git && head=`git rev-parse --verify --short HEAD 2>/dev/null`; then
+	if test -e .git && head=`git rev-parse --verify --short HEAD 2>/dev/null`; then
 		date=`git show -s --pretty="%ad" HEAD`
 
 		printf '%s %s%s' "$date" git: $head

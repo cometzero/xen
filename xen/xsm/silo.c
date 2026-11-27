@@ -25,6 +25,7 @@
 #include <xen/dm.h>
 #include <xen/guest_access.h>
 #include <xen/hypercall.h>
+#include <xen/ioreq.h>
 #include <public/xsm/silo.h>
 #endif
 #ifdef XSM_SILO_IOREQ
@@ -165,6 +166,12 @@ static long cf_check silo_do_xsm_op(XEN_GUEST_HANDLE_PARAM(void) arg)
              (binding.frontend_unique_id != op.frontend_unique_id &&
               old_endpoint_exists(binding.frontend_domid, binding.frontend_unique_id)) )
             goto out;
+        if ( binding.frontend_unique_id == op.frontend_unique_id )
+        {
+            rc = ioreq_reap_dead_emulator(frontend, binding.backend_unique_id);
+            if ( rc )
+                goto out;
+        }
     }
 
     spin_lock(&pair_lock);

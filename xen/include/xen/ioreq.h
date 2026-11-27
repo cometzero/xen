@@ -97,6 +97,7 @@ int ioreq_server_map_mem_type(struct domain *d, ioservid_t id,
 int ioreq_server_add_vcpu_all(struct domain *d, struct vcpu *v);
 void ioreq_server_remove_vcpu_all(struct domain *d, struct vcpu *v);
 void ioreq_server_destroy_all(struct domain *d);
+int ioreq_reap_dead_emulator(struct domain *d, uint64_t old_unique_id);
 
 struct ioreq_server *ioreq_server_select(struct domain *d,
                                          ioreq_t *p);

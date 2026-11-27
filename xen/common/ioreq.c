@@ -698,6 +698,53 @@ static int ioreq_server_create(struct domain *d, int bufioreq_handling,
     return rc;
 }
 
+/* The frontend is paused and its IOREQ lock is held. */
+static void destroy_paused_server(struct domain *d, ioservid_t id,
+                                  struct ioreq_server *s)
+{
+    arch_ioreq_server_destroy(s);
+    ioreq_server_disable(s);
+    ioreq_server_deinit(s);
+    set_ioreq_server(d, id, NULL);
+    xfree(s);
+}
+
+/*
+ * A crashed device model may never close its server on the surviving
+ * frontend. Never abandon an in-flight request or touch any other emulator.
+ */
+int ioreq_reap_dead_emulator(struct domain *d, uint64_t old_unique_id)
+{
+    struct ioreq_server *s;
+    unsigned int id;
+    int rc = -EBUSY;
+
+    domain_pause(d);
+    rspin_lock(&d->ioreq_server.lock);
+    FOR_EACH_IOREQ_SERVER(d, id, s)
+    {
+        const struct ioreq_vcpu *sv;
+
+        if ( s->emulator->unique_id != old_unique_id )
+            continue;
+        if ( s->emulator->is_dying != DOMDYING_dead )
+            goto out;
+        list_for_each_entry ( sv, &s->ioreq_vcpu_list, list_entry )
+            if ( sv->pending )
+                goto out;
+    }
+
+    FOR_EACH_IOREQ_SERVER(d, id, s)
+        if ( s->emulator->unique_id == old_unique_id )
+            destroy_paused_server(d, id, s);
+    rc = 0;
+
+ out:
+    rspin_unlock(&d->ioreq_server.lock);
+    domain_unpause(d);
+    return rc;
+}
+
 static int ioreq_server_destroy(struct domain *d, ioservid_t id)
 {
     struct ioreq_server *s;
@@ -717,20 +764,9 @@ static int ioreq_server_destroy(struct domain *d, ioservid_t id)
 
     domain_pause(d);
 
-    arch_ioreq_server_destroy(s);
-
-    ioreq_server_disable(s);
-
-    /*
-     * It is safe to call ioreq_server_deinit() prior to
-     * set_ioreq_server() since the target domain is paused.
-     */
-    ioreq_server_deinit(s);
-    set_ioreq_server(d, id, NULL);
+    destroy_paused_server(d, id, s);
 
     domain_unpause(d);
-
-    xfree(s);
 
     rc = 0;
 

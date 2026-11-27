@@ -26,6 +26,7 @@
 #include <public/event_channel.h>
 #include <public/io/xs_wire.h>
 
+#include <asm/irq.h>
 #include <asm/setup.h>
 
 #include <xen/static-memory.h>
@@ -163,6 +164,10 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
                             &mstart, &size);
         gstart = dt_next_cell(address_cells, &cell);
 
+        if ( !size || size - 1 > ~(paddr_t)0 - mstart ||
+             size - 1 > ~(paddr_t)0 - gstart )
+            return -EINVAL;
+
         if ( gstart & ~PAGE_MASK || mstart & ~PAGE_MASK || size & ~PAGE_MASK )
         {
             printk(XENLOG_ERR
@@ -171,7 +176,7 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
         }
 
         res = iomem_permit_access(kinfo->bd.d, paddr_to_pfn(mstart),
-                                  paddr_to_pfn(PAGE_ALIGN(mstart + size - 1)));
+                                  paddr_to_pfn(mstart + size - 1));
         if ( res )
         {
             printk(XENLOG_ERR "Unable to permit to dom%d access to"
@@ -737,6 +742,54 @@ static inline int __init domain_p2m_set_allocation(
 }
 #endif /* CONFIG_ARCH_PAGING_MEMPOOL */
 
+/*
+ * A split control domain may need to reassign PIO after a guest exits.
+ * Use the passthrough permission path: no stage-2 mapping or IRQ routing.
+ */
+static int __init grant_managed_pio(struct domain *d,
+                                    const struct dt_device_node *node)
+{
+    static const char prop[] = "xen,managed-pio-devices";
+    uint32_t len;
+    unsigned int i;
+
+    if ( !dt_find_property(node, prop, &len) )
+        return 0;
+    if ( !is_control_domain(d) || !len || len % sizeof(dt_phandle) )
+        return -EINVAL;
+
+    for ( i = 0; i < len / sizeof(dt_phandle); ++i )
+    {
+        struct dt_device_node *dev = dt_parse_phandle(node, prop, i);
+        paddr_t addr, size;
+        int irq, rc;
+
+        if ( !dev || dev->child || !dt_device_is_available(dev) ||
+             !dt_device_for_passthrough(dev) ||
+             dt_device_used_by(dev) == DOMID_XEN ||
+             dt_property_read_bool(dev, "dmas") ||
+             dt_property_read_bool(dev, "iommus") ||
+             dt_number_of_address(dev) != 1 || dt_number_of_irq(dev) != 1 )
+            return -EINVAL;
+
+        rc = dt_device_get_paddr(dev, 0, &addr, &size);
+        if ( rc || !size || ((addr | size) & ~PAGE_MASK) )
+            return -EINVAL;
+        irq = platform_get_irq(dev, 0);
+        if ( irq < 32 )
+            return -EINVAL;
+
+        rc = handle_device(d, dev, p2m_mmio_direct_dev, NULL, NULL);
+        if ( rc )
+            return rc;
+        printk(XENLOG_INFO "%pd manages PIO %s: %#"PRIpaddr" size %#"PRIpaddr
+               " IRQ %d (permissions only)\n", d, dt_node_full_name(dev),
+               addr, size, irq);
+    }
+
+    return 0;
+}
+
 static int __init construct_domU(struct kernel_info *kinfo,
                           const struct dt_device_node *node)
 {
@@ -804,6 +857,10 @@ static int __init construct_domU(struct kernel_info *kinfo,
 
         rc = process_shm(d, kinfo, node);
         if ( rc < 0 )
+            return rc;
+
+        rc = grant_managed_pio(d, node);
+        if ( rc )
             return rc;
 
         rc = init_vuart(d, kinfo, node);

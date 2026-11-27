@@ -190,3 +190,15 @@ assign a network card to a dom0-less guest on Xilinx Ultrascale+ MPSoC:
 [arm,gic.yaml]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Documentation/devicetree/bindings/interrupt-controller/arm,gic.yaml
 [arm,gic-v3.yaml]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/Documentation/devicetree/bindings/interrupt-controller/arm,gic-v3.yaml
 [xl.cfg]: https://xenbits.xen.org/docs/unstable/man/xl.cfg.5.html
+
+
+Apollo Dom0less control domains
+-------------------------------
+
+In the trusted host DT the optional xen,managed-pio-devices property on a
+boot-created control domain lists phandles of leaf xen,passthrough devices.
+Each must have one page-aligned MMIO range and one physical SPI. The platform
+must verify that the peripheral cannot initiate DMA. The control domain
+receives permission to delegate those pages and IRQs when rebuilding a guest.
+This property does not map the peripheral or route an interrupt to the
+control domain.

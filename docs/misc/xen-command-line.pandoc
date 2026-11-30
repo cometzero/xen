@@ -2911,6 +2911,16 @@ it safe, and hence using 0 is fine.
 Use Virtual Processor ID support if available.  This prevents the need for TLB
 flushes on VM entry and exit, increasing performance.
 
+### vpl011-prefix (arm)
+> `= <boolean>`
+
+> Default: `false`
+
+Always prefix Xen-backed virtual PL011 output with the domain ID, including
+output from the domain selected for serial input. This keeps domains
+distinguishable on a shared serial console. Output is buffered until newline
+or until the virtual UART output buffer fills.
+
 ### vpmu (x86)
     = List of [ <bool>, bts, ipc, arch, rtm-abort=<bool> ]
 

@@ -16,6 +16,7 @@
 #include <xen/init.h>
 #include <xen/lib.h>
 #include <xen/mm.h>
+#include <xen/param.h>
 #include <xen/sched.h>
 #include <xen/console.h>
 #include <xen/serial.h>
@@ -25,6 +26,9 @@
 #include <asm/vgic-emul.h>
 #include <asm/vpl011.h>
 #include <asm/vreg.h>
+
+static bool __ro_after_init opt_vpl011_prefix;
+boolean_param("vpl011-prefix", opt_vpl011_prefix);
 
 /*
  * Since pl011 registers are 32-bit registers, all registers
@@ -78,7 +82,7 @@ static void vpl011_write_data_xen(struct domain *d, uint8_t data)
     unsigned long flags;
     struct vpl011 *vpl011 = &d->arch.vpl011;
     struct vpl011_xen_backend *intf = vpl011->backend.xen;
-    struct domain *input = console_get_domain();
+    struct domain *input = opt_vpl011_prefix ? NULL : console_get_domain();
 
     VPL011_LOCK(d, flags);
 
